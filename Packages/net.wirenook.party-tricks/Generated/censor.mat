@@ -26,6 +26,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Block: 0.035
+    - _Inside: 1
     - _Mode: 0
     - _Show: 0
     - _Stencil: 128

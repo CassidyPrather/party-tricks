@@ -52,10 +52,14 @@ namespace Wirenook.PartyTricks.Editor
         /// What the censor covers. The offsets and sizes are for a figure
         /// about 1.7 m tall with a large head, measured from the bone each
         /// follows in the avatar's own directions; they scale with the avatar.
+        /// The head's reaches 0.78 m above its bone, for what stands up from a
+        /// head: the robot's ears end 0.72 m above its head bone and cass's
+        /// 0.59 m. It used to stop at 0.36 m, which left the robot's ears and
+        /// the top of its screen outside, and cass's ear tips.
         /// </summary>
         private static readonly (string label, HumanBodyBones bone, Vector3 offset, Vector3 size)[] CensorAreas =
         {
-            ("Head", HumanBodyBones.Head, new Vector3(0f, 0.11f, 0.02f), new Vector3(0.46f, 0.5f, 0.46f)),
+            ("Head", HumanBodyBones.Head, new Vector3(0f, 0.3f, 0.02f), new Vector3(0.72f, 0.96f, 0.6f)),
             ("Whole Body", HumanBodyBones.Hips, new Vector3(0f, 0.13f, 0f), new Vector3(1.15f, 2.4f, 1.15f)),
         };
 
@@ -80,6 +84,7 @@ namespace Wirenook.PartyTricks.Editor
             material.SetFloat("_Show", 0f);
             material.SetFloat("_Mode", 0f);
             material.SetFloat("_Stencil", ToonMaterial.AvatarStencil);
+            material.SetFloat("_Inside", 1f);
             EditorUtility.SetDirty(material);
 
             var ball = AssetFolders.LoadOrCreate(Generated + "/censor-volume.asset", () => new Mesh());
@@ -137,6 +142,15 @@ namespace Wirenook.PartyTricks.Editor
                             source == Mathf.Max(area, 0) ? 1f : 0f);
                     }
                 });
+
+                // Seen from inside the volume too, by everyone but the wearer:
+                // they are always inside their own, and would see their own
+                // hands in blocks.
+                fx.Bool("IsLocal");
+                var whose = fx.Layer("Censor Inside");
+                whose.State("Others", fx.Clip("censor inside others", clip => clip.Material<MeshRenderer>(volumePath, "_Inside", 1f)));
+                var mine = whose.State("Wearer", fx.Clip("censor inside wearer", clip => clip.Material<MeshRenderer>(volumePath, "_Inside", 0f)));
+                whose.Any(mine).IfTrue("IsLocal");
 
                 var off = layer.State("Off", Clip("off", -1, 0));
                 layer.Any(off).Equal(parameter, 0);

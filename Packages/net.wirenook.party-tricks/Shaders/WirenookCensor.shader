@@ -30,8 +30,17 @@
 // with distance like anything else, and the grid is anchored to that centre
 // so it travels with the avatar instead of the avatar swimming through it.
 //
-// A viewer standing inside the volume sees nothing of it (its near faces are
-// behind them), so the wearer's own first-person view is never pixelated.
+// It is drawn twice. From outside, by the faces of the volume that are
+// towards the viewer, as above. From inside or nearly, where those faces are
+// behind the viewer or cut off by the camera's near plane, by the far faces,
+// drawn where the scene is nearer than they are: whatever of the avatar is
+// inside the volume with the viewer. Someone who walks up to a censored
+// avatar until they are touching it, or puts their head in it, goes on
+// seeing a mosaic. Where the two overlap they draw the same thing.
+//
+// _Inside switches the second off. The wearer's own client does that, so
+// that their first-person view of their own hands is never pixelated: they
+// are always inside their own volume.
 //
 // This is a look, not a privacy measure: a viewer who blocks this avatar's
 // shaders, or its animations, sees the avatar plainly.
@@ -42,6 +51,7 @@ Shader "Wirenook/Censor"
         _Show ("Show", Range(0, 1)) = 0
         _Mode ("When (0 always, 1 mirrors, 2 photos, 3 mirrors or photos, 4 mirrors in photos)", Float) = 0
         _Block ("Block size (m)", Float) = 0.035
+        [ToggleUI] _Inside ("Also for a viewer inside the volume", Float) = 1
         [IntRange] _Stencil ("Only where this stencil bit is set (0: everywhere)", Range(0, 255)) = 128
     }
 
@@ -62,9 +72,7 @@ Shader "Wirenook/Censor"
         // One copy of the screen per camera, shared by every censor in view.
         GrabPass { "_WirenookCensorGrab" }
 
-        Cull Back
         ZWrite Off
-        ZTest LEqual
         Blend SrcAlpha OneMinusSrcAlpha
 
         // Read only: the one bit is compared and nothing is written.
@@ -75,18 +83,14 @@ Shader "Wirenook/Censor"
             Comp Equal
         }
 
-        Pass
-        {
-            CGPROGRAM
-            #pragma vertex vert
-            #pragma fragment frag
-            #pragma multi_compile_instancing
+        CGINCLUDE
             #include "UnityCG.cginc"
 
             UNITY_DECLARE_SCREENSPACE_TEXTURE(_WirenookCensorGrab);
             float _Show;
             float _Mode;
             float _Block;
+            float _Inside;
 
             // Set by VRChat: non-zero when rendering a mirror, or a handheld
             // camera or screenshot.
@@ -109,7 +113,13 @@ Shader "Wirenook/Censor"
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
-            v2f vert(appdata v)
+            // The volume is a ball one unit across, so the eye is inside it
+            // when it is nearer than half a unit to its middle. "Nearly" is a
+            // quarter as far again: about six centimetres round a head, room
+            // for any near plane, and a hand's breadth round a body.
+            static const float Near = 0.625;
+
+            v2f censor(appdata v, bool fromInside)
             {
                 v2f o;
                 UNITY_SETUP_INSTANCE_ID(v);
@@ -119,9 +129,15 @@ Shader "Wirenook/Censor"
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.grab = ComputeGrabScreenPos(o.pos);
 
+                // The grid hangs on the volume's middle, and its blocks are
+                // sized there. With the middle beside or behind the eye
+                // there is nowhere on screen to hang it, so it hangs on the
+                // middle of the view, at the size of blocks an arm's length
+                // off: someone that close sees a few large blocks.
                 float4 centre = UnityObjectToClipPos(float4(0, 0, 0, 1));
-                float depth = max(centre.w, 0.1);
-                float4 centreGrab = ComputeGrabScreenPos(float4(centre.xyz, depth));
+                bool ahead = centre.w > 0.15;
+                float depth = max(centre.w, 0.15);
+                float4 centreGrab = ComputeGrabScreenPos(ahead ? centre : float4(0, 0, 0, 1));
                 float2 halfView = 1.0 / abs(float2(UNITY_MATRIX_P._m00, UNITY_MATRIX_P._m11));
                 float2 block = _Block / (2.0 * depth * halfView);
                 #if defined(UNITY_SINGLE_PASS_STEREO)
@@ -137,10 +153,15 @@ Shader "Wirenook/Censor"
                     : _Mode < 2.5 ? photo
                     : _Mode < 3.5 ? (mirror || photo)
                     : (mirror && photo);
+                float3 eye = mul(unity_WorldToObject, float4(_WorldSpaceCameraPos, 1)).xyz;
+                if (fromInside && (_Inside < 0.5 || length(eye) > Near)) applies = false;
                 // Collapsing every vertex to one point draws nothing.
                 if (!applies || _Show <= 0.001) o.pos = float4(0, 0, 0, 1);
                 return o;
             }
+
+            v2f vertOutside(appdata v) { return censor(v, false); }
+            v2f vertInside(appdata v) { return censor(v, true); }
 
             fixed4 frag(v2f i) : SV_Target
             {
@@ -153,6 +174,31 @@ Shader "Wirenook/Censor"
                 colour.a = _Show;
                 return colour;
             }
+        ENDCG
+
+        // From outside: the near faces, hidden by whatever is nearer still.
+        Pass
+        {
+            Cull Back
+            ZTest LEqual
+
+            CGPROGRAM
+            #pragma vertex vertOutside
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            ENDCG
+        }
+
+        // From inside or nearly: the far faces, wherever the scene is nearer than they are.
+        Pass
+        {
+            Cull Front
+            ZTest GEqual
+
+            CGPROGRAM
+            #pragma vertex vertInside
+            #pragma fragment frag
+            #pragma multi_compile_instancing
             ENDCG
         }
     }

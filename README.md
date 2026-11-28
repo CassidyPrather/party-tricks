@@ -116,15 +116,38 @@ What follows from doing it with the stencil:
 
 The volume follows your head or your hips, sized for a figure about 1.7 m
 tall with a large head; `CensorAreas` in `Editor/PartyTricksBuild.cs` holds
-the sizes. The "Whole Body" volume covers a figure standing or sitting with
+the sizes. The head's reaches 0.78 m above the head bone, for ears: the
+robot's end 0.72 m above it, cass's 0.59 m. The "Whole Body" volume covers a figure standing or sitting with
 its arms down, not one with its arms spread.
 
 When it applies is read from the flags VRChat sets while it draws a mirror
 (`_VRChatMirrorMode`) or a handheld camera or screenshot
-(`_VRChatCameraMode`). Someone standing inside the volume sees nothing of
-it, so your own first-person view is never pixelated. The stencil does
-not come into this: "In Mirrors", "In Photos" and the other choices work as
-they did.
+(`_VRChatCameraMode`). The stencil does not come into this: "In Mirrors",
+"In Photos" and the other choices work as they did.
+
+**Close up and from inside.** The volume is drawn twice: from outside by
+its near faces, as a mosaic always was, and from inside or nearly (within
+a quarter of its size again of its skin, which is room for any camera's
+near plane) by its far faces, wherever the scene is nearer than they are.
+It used to be drawn by its near faces alone, and those pass behind a
+viewer who walks up to you or are cut off by the camera's near plane
+first, so the mosaic went away for anyone who came close. Now it holds
+down to touching and with someone's head inside it. Where the volume's
+middle is beside or behind the viewer, the grid hangs on the middle of
+their view instead, in blocks the size they would be at arm's length.
+
+Your own client is always inside your own volume, and would show you your
+hands in blocks, so it draws only the first of the two: a layer gives the
+material `_Inside` 0 where `IsLocal` is true. Your first-person view is
+never pixelated, as before.
+
+**Every material of the figure has to mark the stencil, the transparent
+ones too.** The robot's projected ears and tail are a second material,
+light added over what is behind, which used to leave the stencil alone on
+the reasoning that a hologram is not part of the figure. The censor then
+passed them over: a robot with its head censored kept two sharp ears, a
+sharp tail and the top of its head where the ears cross it. They mark it
+now (`ToonMaterial.MarkStencil` on `bot-holo`).
 
 **This is a look, not a privacy measure.** A viewer whose safety settings
 block your shaders or your animations sees you plainly. It needs a copy of
