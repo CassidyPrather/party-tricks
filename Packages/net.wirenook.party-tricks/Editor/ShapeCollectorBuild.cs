@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using nadena.dev.modular_avatar.core;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEngine;
 using VRC.Dynamics;
 using VRC.SDK3.Avatars.Components;
-using VRC.SDK3.Dynamics.Constraint.Components;
 using VRC.SDK3.Dynamics.Contact.Components;
 using VRC.SDKBase;
 using Wirenook.Assets.Editor;
@@ -21,14 +21,22 @@ namespace Wirenook.ShapeCollector.Editor
     /// when the last is taken a gate goes away.
     ///
     /// Six things are placed: the three shapes, the two ends of the gate and
-    /// a sign that names the next shape. They ride an
-    /// <see cref="AnchorBus"/>, so all six cost what one synced position
-    /// would, and the layout is kept with the avatar between sessions.
+    /// a sign that names the next shape. They are set down with a
+    /// <see cref="Placer"/>, as everything left standing in the world is:
+    /// the wearer picks a thing in the menu, points where it goes (with a
+    /// hand in VR, with the head at a desk), turns it with the wrist or the
+    /// menu's dial, and pushes the button over the wrist with the other
+    /// hand, or picks "Set down". All six ride one bus, so they cost what
+    /// one synced position and heading would, and one synced bit each.
+    ///
+    /// While it is being laid out, the course is the wearer's alone and
+    /// drawn as a spectre; the thing in hand is a hologram whatever else is
+    /// going on. Opened, everyone sees what the game has on show.
     ///
     /// Everything shown is one skinned mesh whose bones are held on the
-    /// bus's slots. A thing left in the world has to be drawn apart from the
-    /// avatar's own mesh, and one mesh with a bone per thing is one mesh and
-    /// one material slot however many things there are.
+    /// placer's things. A thing left in the world has to be drawn apart from
+    /// the avatar's own mesh, and one mesh with a bone per thing is one mesh
+    /// and one material slot however many things there are.
     ///
     /// The gate is two posts and a lattice between them. The lattice is
     /// skinned to pairs of bones, one of each pair under each post, every
@@ -50,17 +58,27 @@ namespace Wirenook.ShapeCollector.Editor
         public const string CoursePrefab = Prefabs + "/Wirenook Shape Collector.prefab";
         public const string Controller = Generated + "/shape-collector-fx.controller";
 
-        public const string BusPrefix = "SC/Bus";
+        /// <summary>The model's mesh, tagged with which thing each vertex belongs to (<see cref="Hologram"/>).</summary>
+        private const string TaggedMesh = Generated + "/shapes-tagged.asset";
 
-        /// <summary>Set to a slot's number by the menu to place that thing where the wearer is pointing.</summary>
-        public const string Place = "SC/Place";
-        public const string Clear = "SC/Clear";
+        /// <summary>Prefix for the placer's parameters; its bus is <see cref="BusPrefix"/>.</summary>
+        public const string Prefix = "SC";
+        public const string BusPrefix = Prefix + "/Bus";
+
+        /// <summary>What the placer's layers are named with.</summary>
+        private const string Layers = "SC Placer";
 
         /// <summary>Synced: the course is open to the instance.</summary>
         public const string Live = "SC/Live";
 
-        /// <summary>Synced: how many shapes have been taken, 0 to 3. At 3 the gate is open.</summary>
-        public const string Next = "SC/Next";
+        /// <summary>
+        /// Synced: how many shapes have been taken, 0 to 3, in two bits
+        /// rather than an eight-bit number (<see cref="NextIs"/>). At 3 the
+        /// gate is open. In Gray code, so that taking a shape changes one bit
+        /// and nobody is ever shown a count that was not reached.
+        /// </summary>
+        public const string NextOnes = "SC/Next/1";
+        public const string NextTwos = "SC/Next/2";
         public const string Reset = "SC/Reset";
 
         private static readonly string[] ShapeNames = { "Tri", "Square", "Circle" };
@@ -69,6 +87,9 @@ namespace Wirenook.ShapeCollector.Editor
         private const int PostB = 5;
         private const int Sign = 6;
         public const int Slots = 6;
+
+        /// <summary>Metres above the spot they are set down on that the shapes hover, about chest height.</summary>
+        public const float HoverMetres = 1.1f;
 
         private static readonly string[] Ends = { "A", "B" };
 
@@ -93,50 +114,130 @@ namespace Wirenook.ShapeCollector.Editor
 
         private static string Hit(int shape) => "SC/Hit" + shape;
 
-        /// <summary>Checks the course's bus as far as the editor can; see <see cref="AnchorBusCheck"/>.</summary>
+        /// <summary>
+        /// Checks the course's bus as far as the editor can (see
+        /// <see cref="AnchorBusCheck"/>), and that the course is drawn as a
+        /// spectre while it is laid out and the thing in hand as a hologram.
+        /// </summary>
         [MenuItem("Tools/Wirenook/Shape Collector/Verify")]
         public static string Verify()
         {
-            var report = AnchorBusCheck.Run(CoursePrefab, Controller, BusPrefix, Slots, Place, Clear, Live);
+            var report = AnchorBusCheck.Run(CoursePrefab, Controller, BusPrefix, Slots, Prefix + "/Place", Prefix + "/Clear", Prefix + "/Air");
+            var problems = new List<string>();
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Controller);
+            foreach (var layer in new[] { "SC Layout", Layers + " Hologram", Layers + " Ray", Layers + " Button" })
+                if (controller.layers.All(known => known.name != layer))
+                    problems.Add("The course has no " + layer + " layer.");
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CoursePrefab);
+            var skin = prefab.transform.Find("Course").GetComponentInChildren<SkinnedMeshRenderer>(true);
+            var uvs = new List<Vector2>();
+            skin.sharedMesh.GetUVs(Hologram.Channel, uvs);
+            var tagged = Enumerable.Range(1, Slots).Count(slot => uvs.Any(uv => Mathf.Approximately(uv.x, -slot) && Mathf.Approximately(uv.y, Hologram.Marker)));
+            if (tagged != Slots) problems.Add("Only " + tagged + " of the " + Slots + " things have vertices tagged for a hologram.");
+            var score = Score(problems);
+            var text = report.TrimEnd();
+            var busOk = text == "ok" || text.EndsWith("\nok", StringComparison.Ordinal);
+            if (busOk) text = text.Substring(0, text.Length - 2).TrimEnd();
+            if (problems.Count == 0) text += "\nHologram: all " + Slots + " things tagged; the course a spectre while it is laid out\n" + score;
+            report = text + "\n" + (problems.Count > 0 ? "FAILED\n  " + string.Join("\n  ", problems) : busOk ? "ok" : "");
             Debug.Log("[shape-collector] " + report);
             return report;
+        }
+
+        /// <summary>
+        /// The game, on the wearer's client: shapes walked into in turn count
+        /// one, two, three in the two synced bits, one walked into out of
+        /// turn counts for nothing, and "Start Over" goes back to none.
+        /// </summary>
+        private static string Score(List<string> problems)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(CoursePrefab);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Controller);
+            var grid = new Wirenook.WorldSync.Core.WorldGrid(512f);
+            using (var wearer = new AnchorBusCheck.Client(prefab, controller, BusPrefix, true, false))
+            {
+                int Taken() => Enumerable.Range(0, ShapeNames.Length + 1).Select(count => (int?)count).FirstOrDefault(count =>
+                    NextIs(count.Value).All(condition => (condition.Test == Condition.Kind.True) == wearer.Animator.GetBool(condition.Parameter))) ?? -1;
+
+                void Touch(int shape)
+                {
+                    wearer.Animator.SetBool(Hit(shape), true);
+                    wearer.Run(0.3f, grid);
+                    wearer.Animator.SetBool(Hit(shape), false);
+                    wearer.Run(0.3f, grid);
+                }
+
+                wearer.Animator.SetBool(Live, true);
+                foreach (var name in ShapeNames) wearer.Animator.SetBool(Prefix + "/" + name, true);
+                wearer.Run(0.5f, grid);
+                Touch(2);
+                if (Taken() != 0) problems.Add("The square counted when it was walked into first.");
+                var counts = new List<int>();
+                for (var shape = 1; shape <= ShapeNames.Length; shape++)
+                {
+                    Touch(shape);
+                    counts.Add(Taken());
+                }
+
+                if (!counts.SequenceEqual(Enumerable.Range(1, ShapeNames.Length)))
+                    problems.Add("Walking into the shapes in turn counted " + string.Join(", ", counts) + ".");
+                wearer.Animator.SetBool(Reset, true);
+                wearer.Run(0.3f, grid);
+                wearer.Animator.SetBool(Reset, false);
+                wearer.Run(0.3f, grid);
+                if (Taken() != 0) problems.Add("Start Over left " + Taken() + " shapes taken.");
+                return "Score: in turn " + string.Join(", ", counts) + ", in two synced bits; out of turn, nothing; Start Over, " + Taken();
+            }
         }
 
         [MenuItem("Tools/Wirenook/Shape Collector/Rebuild")]
         public static void Rebuild()
         {
-            SyncedAnchor.Prepare();
+            Placer.Prepare();
             FeaturePrefab.Edit(CoursePrefab, root =>
             {
-                // Shapes are put down a step ahead at chest height, where
-                // they hover; the gate and the sign on the ground.
-                var chest = FeaturePrefab.Child(root, "Carry Chest");
-                chest.transform.localPosition = new Vector3(0f, 1.1f, 0.9f);
-                var ground = FeaturePrefab.Child(root, "Carry Ground");
-                ground.transform.localPosition = new Vector3(0f, 0f, 0.9f);
-                var bus = AnchorBus.Configure(root, BusPrefix, Slots, new[] { chest.transform, ground.transform });
-                var world = bus.Pose(1).parent.parent;
+                // Places of a build that set things down a step ahead, with no aiming.
+                foreach (var stale in new[] { "Carry Chest", "Carry Ground" })
+                {
+                    var old = root.transform.Find(stale);
+                    if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+                }
+
+                var ray = PlacerRay.Configure(root, Prefix);
+                var labels = ShapeLabels.Concat(new[] { "Gate Left", "Gate Right", "Sign" }).ToArray();
+                var names = ShapeNames.Concat(new[] { "PostA", "PostB", "Sign" }).ToArray();
+                var placer = Placer.Configure(root, ray, new PlacerOptions
+                {
+                    Prefix = Prefix,
+                    Layers = Layers,
+                    // Both: the wrist and the button in VR, the menu's dial and "Set down" at a desk.
+                    Hands = true,
+                    Dial = true,
+                    MenuSet = true,
+                    Values = false,
+                }, names.Select(name => new PlacerPlan(name)).ToArray());
 
                 var model = FeaturePrefab.Model(FeaturePrefab.Child(root, "Course"), Models + "/shapes.fbx");
                 Transform Bone(string name) => FeaturePrefab.Bone(model, "Shapes." + name);
                 string Path(string name) => FeaturePrefab.PathTo(root, Bone(name));
+                PlacerThing Thing(int slot) => placer.Things[slot - 1];
 
-                for (var shape = 1; shape <= ShapeNames.Length; shape++) Hold(Bone(ShapeNames[shape - 1]), bus.Pose(shape));
-                Hold(Bone("PostA"), bus.Pose(PostA));
-                Hold(Bone("PostB"), bus.Pose(PostB));
-                Hold(Bone("Sign"), bus.Pose(Sign));
+                // The shapes hover over the spot they are set down on; the gate and the sign stand on it.
+                for (var shape = 1; shape <= ShapeNames.Length; shape++)
+                    placer.Hold(Bone(ShapeNames[shape - 1]), Thing(shape), new Vector3(0f, HoverMetres, 0f));
+                placer.Hold(Bone("PostA"), Thing(PostA), Vector3.zero);
+                placer.Hold(Bone("PostB"), Thing(PostB), Vector3.zero);
+                placer.Hold(Bone("Sign"), Thing(Sign), Vector3.zero);
 
-                // The mesh is drawn wherever its bones are, which can be
-                // anywhere in the world, so its bounds are the bus's whole
-                // range, measured from the world's origin. The object they
-                // are measured from rests at no size, which makes them a
-                // point until there is a course to show.
-                var extent = FeaturePrefab.Child(world.gameObject, "Extent");
+                // Drawn wherever its bones are, and the thing in hand a hologram.
                 var skin = model.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                skin.rootBone = extent.transform;
-                skin.localBounds = new Bounds(Vector3.zero, Vector3.one * (2f * bus.Grid.Range));
-                skin.updateWhenOffscreen = false;
-                var extentPath = FeaturePrefab.PathTo(root, extent.transform);
+                placer.Reach(skin, TaggedMesh);
+                // The mark the wearer aims with and the button, in a small mesh of their own.
+                placer.BuildShapes(Generated + "/shape-collector-placer.asset");
+                // The bounds this course used to keep for itself, before the placer's.
+                var world = placer.Bus.Pose(1).parent.parent;
+                foreach (Transform child in world)
+                    if (child.name == "Extent" && child != placer.Extent) UnityEngine.Object.DestroyImmediate(child.gameObject);
 
                 for (var shape = 1; shape <= ShapeNames.Length; shape++)
                 {
@@ -156,34 +257,41 @@ namespace Wirenook.ShapeCollector.Editor
                 WirenookSounds.Source(root);
 
                 var fx = ControllerBuilder.Rebuild(Controller);
-                fx.Int(Place).Bool(Clear).Bool(Live).Int(Next).Bool(Reset).Bool("IsLocal");
+                fx.Bool(Live).Bool(NextOnes).Bool(NextTwos).Bool(Reset).Bool("IsLocal");
                 for (var shape = 1; shape <= ShapeNames.Length; shape++) fx.Bool(Hit(shape));
-                bus.AddLayers(fx, Place, Clear, Live, new[] { 0, 0, 0, 1, 1, 1 });
+                placer.AddLayers(fx);
+                ray.AddLayers(fx, placer);
 
-                // While it is being laid out, only the wearer sees it, all of
-                // it. Live, everyone sees what the game has on show.
-                var laying = new[] { Is("IsLocal"), Not(Live) };
-                List<List<Condition>> When(Condition[] placed, params Condition[] live)
+                // Who sees a thing: everyone once the course is open and the
+                // game has it on show; the wearer alone, all of it, while it
+                // is laid out; and the wearer while they put it down.
+                // Live, it is on show while any one of the sets in <live> holds.
+                List<List<Condition>> When(int slot, params List<Condition>[] live)
                 {
-                    return new List<List<Condition>>
-                    {
-                        placed.Concat(new[] { Is(Live) }).Concat(live).ToList(),
-                        placed.Concat(laying).ToList(),
-                    };
+                    var thing = Thing(slot);
+                    var standing = new[] { Is(thing.Placed), Is(thing.On) };
+                    var sets = (live.Length == 0 ? new[] { new List<Condition>() } : live)
+                        .Select(also => standing.Concat(new[] { Is(Live) }).Concat(also).ToList()).ToList();
+                    sets.Add(standing.Concat(new[] { Is("IsLocal"), Not(Live) }).ToList());
+                    sets.Add(new List<Condition> { Is("IsLocal"), Equal(placer.Aim, slot) });
+                    sets.Add(new List<Condition> { Is("IsLocal"), Equal(placer.Arming, slot) });
+                    return sets;
                 }
 
                 for (var shape = 1; shape <= ShapeNames.Length; shape++)
                 {
                     var spin = Path(ShapeNames[shape - 1] + "Spin");
-                    Shown(fx, "SC " + ShapeLabels[shape - 1], new[] { spin },
-                        When(new[] { Is(bus.Placed(shape)) }, Equal(Next, shape - 1)), (clip, phase) =>
+                    Shown(fx, placer, "SC " + ShapeLabels[shape - 1], new[] { spin },
+                        When(shape, NextIs(shape - 1)), (clip, phase) =>
                         {
                             if (phase != "on") return;
                             clip.Curve(spin, typeof(Transform), "localEulerAnglesRaw.y", AnimationCurve.Linear(0f, 0f, 4f, 360f)).Loop();
                         });
                 }
 
-                var shut = Less(Next, ShapeNames.Length);
+                // Fewer than all three taken. All three is the twos bit alone
+                // (Gray code: 00, 01, 11, 10), so: the ones bit set, or the twos clear.
+                var shut = new[] { new List<Condition> { Is(NextOnes) }, new List<Condition> { Not(NextTwos) } };
                 for (var end = 0; end < Ends.Length; end++)
                 {
                     var letter = Ends[end];
@@ -197,8 +305,8 @@ namespace Wirenook.ShapeCollector.Editor
                         .Concat(ShapeNames.Select(shape => Path("Lamp" + shape + letter))).ToList();
                     // The crowns turn against each other.
                     var turn = end == 0 ? 360f : -360f;
-                    Shown(fx, end == 0 ? "SC Gate Left" : "SC Gate Right", new[] { Path("Post" + letter) },
-                        When(new[] { Is(bus.Placed(end == 0 ? PostA : PostB)) }, shut), (clip, phase) =>
+                    Shown(fx, placer, end == 0 ? "SC Gate Left" : "SC Gate Right", new[] { Path("Post" + letter) },
+                        When(end == 0 ? PostA : PostB, shut), (clip, phase) =>
                         {
                             foreach (var path in folded) PopToggle.Scale(clip, path, AnimationCurve.Constant(0f, 1f / 60f, 0f));
                             if (phase != "on") return;
@@ -210,13 +318,19 @@ namespace Wirenook.ShapeCollector.Editor
                         });
                 }
 
-                // The lattice, once there are two posts for it to hang
-                // between. Each end of each jaw rises and falls a quarter of
-                // a beat after the last, so the jaws work against each other
-                // and a slow wave runs along them.
+                // The lattice, once there are two posts standing for it to
+                // hang between. Each end of each jaw rises and falls a
+                // quarter of a beat after the last, so the jaws work against
+                // each other and a slow wave runs along them.
                 var jaws = Spans.SelectMany(span => Ends.Select(letter => Bone(span + letter))).ToList();
-                Shown(fx, "SC Gate Bars", jaws.Select(jaw => FeaturePrefab.PathTo(root, jaw)).ToList(),
-                    When(new[] { Is(bus.Placed(PostA)), Is(bus.Placed(PostB)) }, shut), (clip, phase) =>
+                var bothPosts = new[] { Is(Thing(PostA).Placed), Is(Thing(PostA).On), Is(Thing(PostB).Placed), Is(Thing(PostB).On) };
+                Shown(fx, placer, "SC Gate Bars", jaws.Select(jaw => FeaturePrefab.PathTo(root, jaw)).ToList(),
+                    new List<List<Condition>>
+                    {
+                        bothPosts.Concat(new[] { Is(Live) }).Concat(shut[0]).ToList(),
+                        bothPosts.Concat(new[] { Is(Live) }).Concat(shut[1]).ToList(),
+                        bothPosts.Concat(new[] { Is("IsLocal"), Not(Live) }).ToList(),
+                    }, (clip, phase) =>
                     {
                         if (phase != "on" && phase != "appear") return;
                         for (var jaw = 0; jaw < jaws.Count; jaw++)
@@ -234,30 +348,31 @@ namespace Wirenook.ShapeCollector.Editor
                         if (phase == "on") clip.Loop();
                     });
 
-                Shown(fx, "SC Sign", new[] { Path("Sign") }, When(new[] { Is(bus.Placed(Sign)) }));
+                Shown(fx, placer, "SC Sign", new[] { Path("Sign") }, When(Sign));
                 for (var shape = 1; shape <= ShapeNames.Length; shape++)
                 {
                     // The sign's picture, and the same one in the lantern on each post.
                     var name = ShapeNames[shape - 1];
-                    Shown(fx, "SC Sign " + ShapeLabels[shape - 1],
+                    Shown(fx, null, "SC Sign " + ShapeLabels[shape - 1],
                         new[] { Path("Sign" + name) }.Concat(Ends.Select(letter => Path("Lamp" + name + letter))).ToList(),
-                        new List<List<Condition>> { new List<Condition> { Equal(Next, shape - 1) } });
+                        new List<List<Condition>> { NextIs(shape - 1) });
                 }
 
-                Shown(fx, "SC Sign Open", new[] { Path("SignOpen") },
-                    new List<List<Condition>> { new List<Condition> { Equal(Next, ShapeNames.Length) } });
+                Shown(fx, null, "SC Sign Open", new[] { Path("SignOpen") },
+                    new List<List<Condition>> { NextIs(ShapeNames.Length) });
 
-                // The bounds: whole while there may be something to draw.
-                var reach = fx.Layer("SC Extent");
-                AnimationClip Extent(bool whole) => fx.Clip("SC extent " + (whole ? "whole" : "none"), clip =>
-                    PopToggle.Scale(clip, extentPath, AnimationCurve.Constant(0f, 1f / 60f, whole ? 1f : 0f)));
-                var none = reach.State("None", Extent(false));
-                var whole = reach.State("Whole", Extent(true));
-                AnyOf(none.To(whole), new List<List<Condition>> { new List<Condition> { Is(Live) }, new List<Condition> { Is("IsLocal") } });
-                AnyOf(whole.To(none), new List<List<Condition>> { new List<Condition> { Not(Live), Not("IsLocal") } });
+                // Laid out and not open yet, the course is a spectre: it is only there for the wearer.
+                var skinPath = FeaturePrefab.PathTo(root, skin.transform);
+                AnimationClip Spectral(bool spectral) => fx.Clip("SC layout " + (spectral ? "spectral" : "solid"), clip =>
+                    clip.Material<SkinnedMeshRenderer>(skinPath, Hologram.Spectral, spectral ? 1f : 0f));
+                var layout = fx.Layer("SC Layout");
+                var solid = layout.State("Solid", Spectral(false));
+                var spectre = layout.State("Spectral", Spectral(true));
+                solid.To(spectre).IfTrue("IsLocal").IfFalse(Live);
+                spectre.To(solid).IfFalse("IsLocal").Or().IfTrue(Live);
 
                 // Keeping score, on the wearer's client. Each shape counts
-                // only while it is the next one.
+                // only while it is the next one, and on show.
                 var game = fx.Layer("SC Game");
                 var taken = new List<StateBuilder>();
                 for (var count = 0; count <= ShapeNames.Length; count++)
@@ -269,39 +384,40 @@ namespace Wirenook.ShapeCollector.Editor
                         driver.localOnly = true;
                         driver.parameters = new List<VRC_AvatarParameterDriver.Parameter>
                         {
-                            new VRC_AvatarParameterDriver.Parameter { type = VRC_AvatarParameterDriver.ChangeType.Set, name = Next, value = value },
+                            new VRC_AvatarParameterDriver.Parameter { type = VRC_AvatarParameterDriver.ChangeType.Set, name = NextOnes, value = Gray(value) & 1 },
+                            new VRC_AvatarParameterDriver.Parameter { type = VRC_AvatarParameterDriver.ChangeType.Set, name = NextTwos, value = (Gray(value) >> 1) & 1 },
                         };
                     });
                     taken.Add(state);
                 }
 
                 for (var count = 0; count < ShapeNames.Length; count++)
-                    taken[count].To(taken[count + 1]).IfTrue("IsLocal").IfTrue(Live).IfTrue(Hit(count + 1));
+                    taken[count].To(taken[count + 1]).IfTrue("IsLocal").IfTrue(Live).IfTrue(Hit(count + 1))
+                        .IfTrue(Thing(count + 1).On).NotEqual(placer.Aim, count + 1);
                 // Closing the course, or asking to, starts it over.
                 for (var count = 1; count <= ShapeNames.Length; count++)
                     taken[count].To(taken[0]).IfTrue(Reset).Or().IfFalse(Live);
 
-                // The one sound: a shape has been taken.
+                // A shape has been taken.
                 var chime = fx.Layer("SC Chime");
                 var quiet = chime.State("Quiet");
-                chime.Any(quiet).Equal(Next, 0).Or().IfFalse(Live);
+                chime.Any(quiet).IfFalse(NextOnes).IfFalse(NextTwos).Or().IfFalse(Live);
                 for (var count = 1; count <= ShapeNames.Length; count++)
                 {
                     var rang = chime.State("Rang " + count);
                     WirenookSounds.PlayOnEnter(rang, WirenookSounds.SourceName, "collect");
-                    chime.Any(rang).Equal(Next, count).IfTrue(Live);
+                    var ring = chime.Any(rang).IfTrue(Live);
+                    foreach (var condition in NextIs(count)) condition.AddTo(ring);
                 }
 
                 fx.Save();
 
                 FeaturePrefab.Merge(root, fx.Controller);
-                var parameters = bus.Parameters().ToList();
+                var parameters = placer.Parameters().Concat(ray.Parameters()).ToList();
                 parameters.Add(FeaturePrefab.SyncedBool(Live));
-                parameters.Add(FeaturePrefab.SyncedInt(Next));
-                // In the menu, so they are expression parameters; nobody else
-                // needs them, so they are not sent.
-                parameters.Add(new ParameterConfig { nameOrPrefix = Place, syncType = ParameterSyncType.Int, localOnly = true });
-                parameters.Add(new ParameterConfig { nameOrPrefix = Clear, syncType = ParameterSyncType.Bool, localOnly = true });
+                parameters.Add(FeaturePrefab.SyncedBool(NextOnes));
+                parameters.Add(FeaturePrefab.SyncedBool(NextTwos));
+                // In the menu, so it is an expression parameter; nobody else needs it, so it is not sent.
                 parameters.Add(new ParameterConfig { nameOrPrefix = Reset, syncType = ParameterSyncType.Bool, localOnly = true });
                 for (var shape = 1; shape <= ShapeNames.Length; shape++)
                     parameters.Add(new ParameterConfig { nameOrPrefix = Hit(shape), syncType = ParameterSyncType.NotSynced, localOnly = true });
@@ -311,41 +427,24 @@ namespace Wirenook.ShapeCollector.Editor
                 FeaturePrefab.MenuFolder(root, "Shape Course", "tricks");
                 var placing = FeaturePrefab.Child(root, "Menu Place");
                 FeaturePrefab.MenuFolder(placing, "Place", "drop");
-                var labels = ShapeLabels.Concat(new[] { "Gate Left", "Gate Right", "Sign" }).ToList();
                 for (var slot = 1; slot <= Slots; slot++)
-                    FeaturePrefab.MenuButton(FeaturePrefab.Child(placing, "Menu " + slot), labels[slot - 1], "drop", Place, slot);
+                    placer.MenuAim(FeaturePrefab.Child(placing, "Menu " + slot), Thing(slot), labels[slot - 1]);
+                placer.MenuSet(FeaturePrefab.Child(placing, "Menu Set"));
                 FeaturePrefab.MenuToggle(FeaturePrefab.Child(root, "Menu Live"), "Open Course", "world-anchor", Live);
                 FeaturePrefab.MenuButton(FeaturePrefab.Child(root, "Menu Reset"), "Start Over", "reset", Reset);
-                FeaturePrefab.MenuButton(FeaturePrefab.Child(root, "Menu Clear"), "Clear All", "pick-up", Clear);
+                placer.MenuClear(FeaturePrefab.Child(root, "Menu Clear"), "Clear All");
                 FeaturePrefab.Describe(root, "shape-collector", "Shape collector", "tricks", "shape collector", 5);
             });
             AssetDatabase.SaveAssets();
             Debug.Log("[shape-collector] Rebuilt the course.");
         }
 
-        /// <summary>Holds a bone on a slot of the bus: there, and upright in the world's axes.</summary>
-        private static void Hold(Transform bone, Transform pose)
-        {
-            Constrain<VRCParentConstraint>(bone.gameObject).AddSource(new VRCConstraintSource { SourceTransform = pose, Weight = 1f });
-        }
-
-        private static T Constrain<T>(GameObject target) where T : VRCConstraintBase
-        {
-            var constraint = FeaturePrefab.Ensure<T>(target);
-            constraint.ClearSources();
-            constraint.IsActive = true;
-            // Unlocked constraints re-measure their offset instead of moving the object.
-            constraint.Locked = true;
-            constraint.FreezeToWorld = false;
-            constraint.RebakeOffsetsWhenUnfrozen = false;
-            return constraint;
-        }
-
         /// <summary>
         /// A layer that pops some bones in while any one set of conditions
-        /// holds, and away when none does.
+        /// holds, and away when none does; with the placer's bounds kept
+        /// whole while it does, for a layer that shows a thing.
         /// </summary>
-        private static void Shown(ControllerBuilder fx, string name, IReadOnlyList<string> paths, List<List<Condition>> when,
+        private static void Shown(ControllerBuilder fx, Placer placer, string name, IReadOnlyList<string> paths, List<List<Condition>> when,
             Action<ClipBuilder, string> extras = null)
         {
             PopToggle.Layer(fx, name, paths[0], on => AnyOf(on, when), off => AnyOf(off, Condition.NoneOf(when)), (clip, phase) =>
@@ -356,6 +455,7 @@ namespace Wirenook.ShapeCollector.Editor
                     : phase == "disappear" ? PopToggle.Overshoot(1f, 0f, seconds)
                     : AnimationCurve.Constant(0f, seconds, phase == "on" ? 1f : 0f);
                 foreach (var path in paths.Skip(1)) PopToggle.Scale(clip, path, scale);
+                if (placer != null && phase != "off") placer.KeepDrawn(clip);
                 extras?.Invoke(clip, phase);
             });
         }
@@ -402,7 +502,16 @@ namespace Wirenook.ShapeCollector.Editor
         private static Condition Is(string parameter) => new Condition(parameter, Condition.Kind.True, 0);
         private static Condition Not(string parameter) => new Condition(parameter, Condition.Kind.False, 0);
         private static Condition Equal(string parameter, int value) => new Condition(parameter, Condition.Kind.Equal, value);
-        private static Condition Less(string parameter, int value) => new Condition(parameter, Condition.Kind.Less, value);
+
+        /// <summary>A count in Gray code: one bit changes from each number to the next.</summary>
+        private static int Gray(int count) => count ^ (count >> 1);
+
+        /// <summary>The two bits' tests for this many shapes taken.</summary>
+        private static List<Condition> NextIs(int count)
+        {
+            var gray = Gray(count);
+            return new List<Condition> { (gray & 1) != 0 ? Is(NextOnes) : Not(NextOnes), (gray & 2) != 0 ? Is(NextTwos) : Not(NextTwos) };
+        }
     }
 
     /// <summary>One test of one animator parameter, with its opposite.</summary>

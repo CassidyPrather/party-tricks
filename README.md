@@ -266,16 +266,26 @@ Drag `Prefabs/Wirenook Shape Collector.prefab` onto an avatar. It adds a
 
 | Entry | What it does |
 | --- | --- |
-| Place ▸ Triangle, Square, Circle | Puts that shape (the pyramid, the cube or the ball) a step in front of you at chest height, where it hovers and turns. |
-| Place ▸ Gate Left, Gate Right | Puts one gatepost on the ground in front of you. Once both are down, a lattice of fangs and braces fills the gap between them, however wide. |
-| Place ▸ Sign | Puts the sign that shows the next shape on the ground in front of you. |
+| Place ▸ Triangle, Square, Circle | Aims that shape (the pyramid, the cube or the ball). It hovers at chest height over the spot, and turns. |
+| Place ▸ Gate Left, Gate Right | Aims one gatepost. Once both are down, a lattice of fangs and braces fills the gap between them, however wide. |
+| Place ▸ Sign | Aims the sign that shows the next shape. |
+| Place ▸ Set down, Turn it | Sets down what is being aimed, and turns it: for when your hands cannot. |
 | Open Course | Shows the course to the instance and starts the game. Until then only you see what you have placed. |
 | Start Over | Puts the first shape back. |
 | Clear All | Un-places everything. |
 
-Walk to where a thing should go, place it, and go on to the next. Placing a
-thing again moves it. Each takes about a second, during which it is being
-measured; stand still for it. When the course looks right, open it.
+Things are set down the way everything left in the world is, by
+world-sync's placer (its README has the whole of it), the same as the
+game master's kit of adventure-tools. Pick a thing and you alone see it,
+as a hologram, where your right hand points (in VR) or where you look (at
+a desk), with a mark on the ground under it. Turning the hand over turns
+it. Push the red button over your right wrist with your left hand, or
+pick "Set down", and it stays. About two seconds later it is measured and
+on show. Placing a thing again moves it. When the course looks right,
+open it.
+
+Until it is open the whole course is drawn as a spectre: nobody but you
+can see it.
 
 The layout is kept with the avatar: it is still there the next time you
 wear it, in the same places in the same world. In another world the same
@@ -291,15 +301,20 @@ so six of them do not fit. The course rides an anchor bus instead: one
 measuring rig, one synced channel the size of one position, and the six
 layouts read out over it in turn, round and round. Every other client
 copies what it hears into its own copy of each slot. That is 57 bits for
-any number of places, and a late arrival has the whole course after one
-turn of the broadcast, about six seconds here. The world-sync README has
-the details.
+any number of places, eight more for which way each faces, and one for
+each thing for whether it is on show; a late arrival has the whole course
+after one turn of the broadcast, about six seconds here. The world-sync
+README has the details.
 
 **One mesh.** Everything on show is a single skinned mesh with a bone for
 each thing that moves by itself, each bone held on its slot by a
 constraint. Things left in the world cannot be part of the avatar's own
 mesh, which is culled with the avatar, and as separate meshes they would be
-seven. The mesh's bounds are the bus's whole range, so it is drawn wherever
+seven. (The mark you aim with and the button over your wrist are the
+exception: only you see them, about your own hands, so the build merges
+them into the avatar's mesh.) Each vertex of the course says which thing
+it belongs to, so the one in your hand can be a hologram while the rest
+are drawn as they are. The mesh's bounds are the bus's whole range, so it is drawn wherever
 its bones are; the object those bounds hang from rests at no size, so they
 are a point until there is a course to show.
 
@@ -315,9 +330,9 @@ two ends have different shares, so it stretches. Scaling both bones of a
 pair to nothing leaves the lattice no area, which is how it stays out of
 sight until both posts are down.
 
-The posts stand along the world's axes and do not turn to face along the
-gate, so only the lattice's upright faces look the same whichever way the
-gate runs. That is why the beams are flat strips with crossed plates
+The posts face whichever way they were set down, not along the gate, so
+only the lattice's upright faces look the same whichever way the gate
+runs. That is why the beams are flat strips with crossed plates
 instead of boxes, and the fangs are turned shapes.
 
 While the gate stands, the two jaws rise and fall a few centimetres against
@@ -333,19 +348,22 @@ tick: by the time the gate is open the posts are gone.
 **Keeping score.** The wearer's client is the referee. Each shape carries a
 contact that feels the standard `Head`, `Torso`, `Hand`, `Foot` and
 `Finger` contacts VRChat gives every avatar, the wearer's included. Only
-the shape that is next counts. The number of shapes taken is one synced
-integer, and every client shows the course from it: which shape is out,
-whether the gate stands, what the sign says. The one sound, a chime, plays
-on every client when that number goes up.
+the shape that is next counts. The number of shapes taken, 0 to 3, is two
+synced bits in Gray code (00, 01, 11, 10), so each shape taken changes one
+bit and nobody is ever shown a count that was not reached; every client
+shows the course from it: which shape is out, whether the gate stands,
+what the sign says. The one sound, a chime, plays on every client when
+that number goes up.
 
 | | |
 | --- | --- |
-| Synced bits | 66: the bus's 57, one for "open", eight for the count |
-| Meshes | 1 skinned, 1 material slot. A third skinned mesh ranks an avatar Medium on PC |
+| Synced bits | 74: the bus's 57, eight for the headings, six for "on show", one for "open", two for the count |
+| Meshes | 1 skinned, 1 material slot, plus the mark and the button, which join the avatar's mesh. A third skinned mesh ranks an avatar Medium on PC |
+| Raycasts | 1, cast only while aiming |
 | Triangles | 1,454 |
 | Bones | 26 |
-| Constraints | 11: six hold the bones, five are the bus |
-| Contacts | 3 that feel other avatars and 4 on the bus, all local-only |
+| Constraints | six hold the bones; the rest are the bus's and the placer's |
+| Contacts | 3 that feel other avatars, and the bus's and the placer's, all local-only |
 | Audio sources | 1 |
 
 ### What has and has not been checked of the shape collector
@@ -358,7 +376,10 @@ Checked in the Unity editor:
   after everything is placed, standing in for VRChat's parameter drivers,
   contacts and network. It places all six slots, broadcasts them to the
   viewer at several update rates, with synced floats jumping and easing,
-  and clears them again, for both ways VRChat might round a number.
+  and clears them again, for both ways VRChat might round a number. The
+  same check finds every thing tagged for a hologram, and plays the
+  game: shapes walked into in turn count 1, 2, 3, one out of turn counts
+  for nothing, and Start Over goes back to 0.
 - That the prefab builds onto an avatar and every animation arrives at an
   object that exists. This was done for the gate of five bars that came
   before the lattice, and has to be done again for the lattice, the
