@@ -122,7 +122,8 @@ namespace Wirenook.ShapeCollector.Editor
         [MenuItem("Tools/Wirenook/Shape Collector/Verify")]
         public static string Verify()
         {
-            var report = AnchorBusCheck.Run(CoursePrefab, Controller, BusPrefix, Slots, Prefix + "/Place", Prefix + "/Clear", Prefix + "/Air");
+            var report = AnchorBusCheck.Run(CoursePrefab, Controller, BusPrefix, Slots, Prefix + "/Place", Prefix + "/Clear", Prefix + "/Air",
+                wanted: ShapeNames.Concat(new[] { "PostA", "PostB", "Sign" }).Select(name => Prefix + "/" + name).ToArray());
             var problems = new List<string>();
             var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(Controller);
             foreach (var layer in new[] { "SC Layout", Layers + " Hologram", Layers + " Ray", Layers + " Button" })
@@ -168,7 +169,13 @@ namespace Wirenook.ShapeCollector.Editor
                 }
 
                 wearer.Animator.SetBool(Live, true);
-                foreach (var name in ShapeNames) wearer.Animator.SetBool(Prefix + "/" + name, true);
+                // Set down, and so on show: the placer takes a thing with no place off show again.
+                for (var shape = 1; shape <= ShapeNames.Length; shape++)
+                {
+                    wearer.Animator.SetBool(BusPrefix + "/" + shape + "/Set", true);
+                    wearer.Animator.SetBool(Prefix + "/" + ShapeNames[shape - 1], true);
+                }
+
                 wearer.Run(0.5f, grid);
                 Touch(2);
                 if (Taken() != 0) problems.Add("The square counted when it was walked into first.");
@@ -225,8 +232,10 @@ namespace Wirenook.ShapeCollector.Editor
                 // The shapes hover over the spot they are set down on; the gate and the sign stand on it.
                 for (var shape = 1; shape <= ShapeNames.Length; shape++)
                     placer.Hold(Bone(ShapeNames[shape - 1]), Thing(shape), new Vector3(0f, HoverMetres, 0f));
-                placer.Hold(Bone("PostA"), Thing(PostA), Vector3.zero);
-                placer.Hold(Bone("PostB"), Thing(PostB), Vector3.zero);
+                // A post has no front, and the lattice between two of them only lies
+                // straight while both are turned alike: they keep the world's axes.
+                placer.Hold(Bone("PostA"), Thing(PostA), Vector3.zero, upright: true);
+                placer.Hold(Bone("PostB"), Thing(PostB), Vector3.zero, upright: true);
                 placer.Hold(Bone("Sign"), Thing(Sign), Vector3.zero);
 
                 // Drawn wherever its bones are, and the thing in hand a hologram.

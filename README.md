@@ -330,7 +330,11 @@ two ends have different shares, so it stretches. Scaling both bones of a
 pair to nothing leaves the lattice no area, which is how it stays out of
 sight until both posts are down.
 
-The posts face whichever way they were set down, not along the gate, so
+The posts do not turn at all: they keep the world's axes wherever and
+however they were set down (the placer's `upright` hold). A post has no
+front, and a lattice hung between two bones only lies straight while
+both are turned alike; with one post set down facing another way, every
+beam bowed. Nor do they face along the gate, so
 only the lattice's upright faces look the same whichever way the gate
 runs. That is why the beams are flat strips with crossed plates
 instead of boxes, and the fangs are turned shapes.
