@@ -41,11 +41,11 @@ namespace Wirenook.PartyTricks.Editor
         /// <summary>When the censor applies; the shader's <c>_Mode</c>, in menu order.</summary>
         private static readonly (string label, string icon)[] CensorModes =
         {
-            ("Always", "censor"),
-            ("In Mirrors", "censor"),
-            ("In Photos", "censor"),
-            ("Mirrors Or Photos", "censor"),
-            ("Mirrors In Photos", "censor"),
+            ("Always", "when-always"),
+            ("In Mirrors", "when-mirrors"),
+            ("In Photos", "when-photos"),
+            ("Mirrors Or Photos", "when-mirrors-or-photos"),
+            ("Mirrors In Photos", "when-mirrors-in-photos"),
         };
 
         /// <summary>
@@ -57,10 +57,10 @@ namespace Wirenook.PartyTricks.Editor
         /// 0.59 m. It used to stop at 0.36 m, which left the robot's ears and
         /// the top of its screen outside, and cass's ear tips.
         /// </summary>
-        private static readonly (string label, HumanBodyBones bone, Vector3 offset, Vector3 size)[] CensorAreas =
+        private static readonly (string label, string icon, HumanBodyBones bone, Vector3 offset, Vector3 size)[] CensorAreas =
         {
-            ("Head", HumanBodyBones.Head, new Vector3(0f, 0.3f, 0.02f), new Vector3(0.72f, 0.96f, 0.6f)),
-            ("Whole Body", HumanBodyBones.Hips, new Vector3(0f, 0.13f, 0f), new Vector3(1.15f, 2.4f, 1.15f)),
+            ("Head", "censor-head", HumanBodyBones.Head, new Vector3(0f, 0.3f, 0.02f), new Vector3(0.72f, 0.96f, 0.6f)),
+            ("Whole Body", "censor-body", HumanBodyBones.Hips, new Vector3(0f, 0.13f, 0f), new Vector3(1.15f, 2.4f, 1.15f)),
         };
 
         /// <summary>
@@ -159,7 +159,7 @@ namespace Wirenook.PartyTricks.Editor
                 for (var area = 0; area < CensorAreas.Length; area++)
                 {
                     var folder = FeaturePrefab.Child(root, "Menu " + CensorAreas[area].label);
-                    FeaturePrefab.MenuFolder(folder, CensorAreas[area].label, "censor");
+                    FeaturePrefab.MenuFolder(folder, CensorAreas[area].label, CensorAreas[area].icon);
                     for (var mode = 0; mode < CensorModes.Length; mode++)
                     {
                         var choice = 1 + area * CensorModes.Length + mode;

@@ -433,13 +433,19 @@ namespace Wirenook.ShapeCollector.Editor
                 FeaturePrefab.Parameters(root, parameters.ToArray());
 
                 FeaturePrefab.InstallMenu(root);
-                FeaturePrefab.MenuFolder(root, "Shape Course", "tricks");
+                FeaturePrefab.MenuFolder(root, "Shape Course", "shape-course");
                 var placing = FeaturePrefab.Child(root, "Menu Place");
-                FeaturePrefab.MenuFolder(placing, "Place", "drop");
+                FeaturePrefab.MenuFolder(placing, "Place", "place");
                 for (var slot = 1; slot <= Slots; slot++)
-                    placer.MenuAim(FeaturePrefab.Child(placing, "Menu " + slot), Thing(slot), labels[slot - 1]);
+                    {
+                    // Each piece has its own picture: "Gate Left" is gate-left, "Circle" is shape-circle.
+                    var label = labels[slot - 1];
+                    var icon = label.ToLowerInvariant().Replace(' ', '-');
+                    if (slot <= ShapeLabels.Length) icon = "shape-" + icon;
+                    placer.MenuAim(FeaturePrefab.Child(placing, "Menu " + slot), Thing(slot), label, icon);
+                }
                 placer.MenuSet(FeaturePrefab.Child(placing, "Menu Set"));
-                FeaturePrefab.MenuToggle(FeaturePrefab.Child(root, "Menu Live"), "Open Course", "world-anchor", Live);
+                FeaturePrefab.MenuToggle(FeaturePrefab.Child(root, "Menu Live"), "Open Course", "course-live", Live);
                 FeaturePrefab.MenuButton(FeaturePrefab.Child(root, "Menu Reset"), "Start Over", "reset", Reset);
                 placer.MenuClear(FeaturePrefab.Child(root, "Menu Clear"), "Clear All");
                 FeaturePrefab.Describe(root, "shape-collector", "Shape collector", "tricks", "shape collector", 5);

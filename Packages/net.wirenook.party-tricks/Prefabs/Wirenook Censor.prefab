@@ -49,7 +49,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Always
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 9a1d8b55293000347adf1085164e2d56, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -114,7 +114,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Mirrors In Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 0f7befd467f2ec641b89d11541a8da0b, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -231,7 +231,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Mirrors Or Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: d38c67c7d9abbd848876d92e4e1416b5, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -296,7 +296,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Mirrors Or Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: d38c67c7d9abbd848876d92e4e1416b5, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -392,7 +392,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Mirrors In Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 0f7befd467f2ec641b89d11541a8da0b, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -457,7 +457,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Always
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 9a1d8b55293000347adf1085164e2d56, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -701,7 +701,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Head
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 21aeda37274d8b94385a27cf7db80725, type: 3}
     type: 103
     parameter:
       name: 
@@ -912,7 +912,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: In Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 6d3f5713e46f09d4d8a8b0b0f8a4f5f7, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -1029,7 +1029,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: In Mirrors
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 9f49332ccdd0b07438846846669dec0b, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -1208,7 +1208,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: In Photos
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 6d3f5713e46f09d4d8a8b0b0f8a4f5f7, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -1273,7 +1273,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: In Mirrors
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 9f49332ccdd0b07438846846669dec0b, type: 3}
     type: 102
     parameter:
       name: WN/Censor
@@ -1343,7 +1343,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Whole Body
-    icon: {fileID: 2800000, guid: 70bef9fa7b685624abfdd4ad15f6d072, type: 3}
+    icon: {fileID: 2800000, guid: 13e2dac4b4511c442a79c5cc939acecf, type: 3}
     type: 103
     parameter:
       name: 

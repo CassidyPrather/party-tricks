@@ -66,7 +66,11 @@ trick, not a way to hide.
 `Wirenook/Censor` redraws you, where you show inside a rounded volume, in
 square blocks 3.5 cm across, each taking the colour at its block's centre.
 The room showing past you inside the volume's outline is left alone. The
-grid is anchored to the volume's centre, so it travels with you.
+grid is anchored to the volume's centre, so it travels with you, and its
+rows are level with the ground: a viewer who tilts their head sees the
+blocks stay square to the world, not turn with their view. Only seen from
+nearly straight above or below, where the ground gives the screen no level,
+do the blocks follow the screen.
 
 **Your materials have to mark the stencil.** The shader tells you from the
 room by a stencil bit: your materials set it on every pixel they draw, and

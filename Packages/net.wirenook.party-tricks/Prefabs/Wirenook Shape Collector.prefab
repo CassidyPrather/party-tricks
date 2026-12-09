@@ -49,7 +49,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Turn it
-    icon: {fileID: 2800000, guid: 4c945459a12fd1748a255a0d0fec315d, type: 3}
+    icon: {fileID: 2800000, guid: 11d9194a5a9cc5741b45e71931dbb781, type: 3}
     type: 203
     parameter:
       name: 
@@ -1017,7 +1017,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Triangle
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 2795ea9b364131b40935b26e4f2405bd, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -1114,7 +1114,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Sign
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 7f9e35c478c87404b87d67a79c8dd3c3, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -1605,7 +1605,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Square
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 5cc34bd0d0e19ac48b8d21984f955d99, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -1924,7 +1924,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Open Course
-    icon: {fileID: 2800000, guid: 124095e1296d3a846b52ef20647ec686, type: 3}
+    icon: {fileID: 2800000, guid: 1cacdc92b71ff4e44afc5f4f275c50a4, type: 3}
     type: 102
     parameter:
       name: SC/Live
@@ -3453,7 +3453,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Shape Course
-    icon: {fileID: 2800000, guid: d9a07eef364d2a849b255c9c730c2f48, type: 3}
+    icon: {fileID: 2800000, guid: 3ee9cde51eec891458799883bf13de8d, type: 3}
     type: 103
     parameter:
       name: 
@@ -3537,7 +3537,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Gate Right
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 1a1e1ea3386ef5946bd107ad9b9e87d3, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -3685,7 +3685,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Clear All
-    icon: {fileID: 2800000, guid: 6538cef9f2165dc48b07d5325d04c017, type: 3}
+    icon: {fileID: 2800000, guid: bb0444d643c71024281764db8355184e, type: 3}
     type: 101
     parameter:
       name: SC/Clear
@@ -4273,7 +4273,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Circle
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 3e4484e11f056ce43ab7998d8243d674, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -5664,7 +5664,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Gate Left
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 40c185e2f9122fd44a5abcd46be80741, type: 3}
     type: 102
     parameter:
       name: SC/Aim
@@ -5831,7 +5831,7 @@ MonoBehaviour:
     MinimumVersion: 1.18.0
   Control:
     name: Place
-    icon: {fileID: 2800000, guid: 7cff0d853bc538443a213b37d1231c5c, type: 3}
+    icon: {fileID: 2800000, guid: 038c292af707061468311f3b182f7acf, type: 3}
     type: 103
     parameter:
       name: 

@@ -29,6 +29,9 @@
 // Blocks are a fixed size in metres at the volume's centre, so they shrink
 // with distance like anything else, and the grid is anchored to that centre
 // so it travels with the avatar instead of the avatar swimming through it.
+// Its rows are level with the ground, not with the screen: a viewer who
+// tilts their head to one side sees the blocks stay upright in the world,
+// as the avatar does, rather than turn with their head.
 //
 // It is drawn twice. From outside, by the faces of the volume that are
 // towards the viewer, as above. From inside or nearly, where those faces are
@@ -110,6 +113,9 @@ Shader "Wirenook/Censor"
                 // The same for every vertex: where the volume's centre is on
                 // screen, and the size of one block there.
                 float4 grid : TEXCOORD1;
+                // Also the same for every vertex: which way on screen is up
+                // in the world, in blocks.
+                float2 upright : TEXCOORD2;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -146,6 +152,23 @@ Shader "Wirenook/Censor"
                 #endif
                 o.grid = float4(centreGrab.xy / centreGrab.w, block);
 
+                // The world's up as this view sees it, which is what a head
+                // tilted sideways turns. Measured between two points on the
+                // grabbed image, so whichever way up that image is kept, and
+                // whichever half of it this eye has, is allowed for.
+                float3 upInView = mul((float3x3)UNITY_MATRIX_V, float3(0, 1, 0));
+                float4 ahead0 = ComputeGrabScreenPos(mul(UNITY_MATRIX_P, float4(0, 0, -1, 1)));
+                float4 ahead1 = ComputeGrabScreenPos(mul(UNITY_MATRIX_P, float4(upInView.xy, -1, 1)));
+                float4 ahead2 = ComputeGrabScreenPos(mul(UNITY_MATRIX_P, float4(0, 1, -1, 1)));
+                float2 worldUp = (ahead1.xy / ahead1.w - ahead0.xy / ahead0.w) / block;
+                float2 screenUp = normalize((ahead2.xy / ahead2.w - ahead0.xy / ahead0.w) / block);
+                // Looking straight up or down, the world's up has no direction
+                // on screen; the screen's own comes back as the view gets there.
+                float tilt = length(upInView.xy);
+                worldUp = tilt > 1e-4 ? normalize(worldUp) : screenUp;
+                float2 upright = lerp(screenUp, worldUp, smoothstep(0.1, 0.35, tilt));
+                o.upright = dot(upright, upright) > 1e-6 ? normalize(upright) : screenUp;
+
                 bool mirror = _VRChatMirrorMode > 0.5;
                 bool photo = _VRChatCameraMode > 0.5;
                 bool applies = _Mode < 0.5 ? true
@@ -169,7 +192,12 @@ Shader "Wirenook/Censor"
                 float2 uv = i.grab.xy / i.grab.w;
                 float2 centre = i.grid.xy;
                 float2 block = max(i.grid.zw, 0.0005);
-                float2 snapped = centre + (floor((uv - centre) / block) + 0.5) * block;
+                // In blocks from the centre, along the grid's own two ways.
+                float2 up = normalize(i.upright);
+                float2 across = float2(up.y, -up.x);
+                float2 from = (uv - centre) / block;
+                float2 cell = floor(float2(dot(from, across), dot(from, up))) + 0.5;
+                float2 snapped = centre + (across * cell.x + up * cell.y) * block;
                 fixed4 colour = UNITY_SAMPLE_SCREENSPACE_TEXTURE(_WirenookCensorGrab, saturate(snapped));
                 colour.a = _Show;
                 return colour;
