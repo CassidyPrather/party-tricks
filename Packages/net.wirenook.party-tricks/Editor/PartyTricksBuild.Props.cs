@@ -20,15 +20,8 @@ namespace Wirenook.PartyTricks.Editor
         public const string BusyPrefab = Prefabs + "/Wirenook Busy Sign.prefab";
         public const string BundlePrefab = Prefabs + "/Wirenook Party Tricks.prefab";
 
-        /// <summary>The synced switch that hides the wearer; see <see cref="Vanish"/>.</summary>
+        /// <summary>The synced switch of the vanishing act; see <see cref="Vanish"/>.</summary>
         public const string VanishParameter = "WN/Vanish";
-
-        /// <summary>
-        /// Where a humanoid avatar's hips usually are. The vanishing act
-        /// hides the wearer by shrinking this one bone, and it is the only
-        /// thing in the package that has to name part of the avatar itself.
-        /// </summary>
-        public const string UsualHipsPath = "Armature/Hips";
 
         /// <summary>
         /// A toy mallet for the right hand that goes BONK when its head lands
@@ -142,15 +135,38 @@ namespace Wirenook.PartyTricks.Editor
         /// another puff wherever they have got to and the log goes.
         ///
         /// The log's place is synced, so people who arrive during the trick
-        /// see it where it was left. The wearer is hidden by shrinking the
-        /// hips to nothing, which takes the whole skinned body, and anything
-        /// worn or held, with it; the log and the smoke hang off the avatar's
-        /// root instead and stay.
+        /// see it where it was left.
+        ///
+        /// The trick does not hide the wearer itself. Its "Vanish Body" layer
+        /// says that they have vanished (<see cref="WirenookSignals.Vanished"/>),
+        /// on every client for itself and once the smoke is thick enough to
+        /// cover the change, and the layer that draws the figure hides it:
+        /// the invisible switch's, of net.wirenook.adventure-tools, which
+        /// the avatar has to carry (the build stops if nothing listens).
+        /// Nobody else is shown the wearer then, whatever they wear or hold;
+        /// they see themself as mist, which is how they know that it has
+        /// worked. It was a scale on the hips bone once, which a humanoid's
+        /// animator never applies: the smoke and the log came and the wearer
+        /// stood there.
+        ///
+        /// There are two puffs, and where each is matters:
+        ///
+        ///   going   where the wearer was. It is part of the log's own mesh
+        ///           (<see cref="SmokeInTheLog"/>), so it stays at the log
+        ///           when they walk off, is drawn although they no longer
+        ///           are, and costs no renderer or material of its own.
+        ///   coming  where the wearer is now. It is part of the avatar's
+        ///           mesh, as it always was, and so is only drawn once the
+        ///           figure is: they are shown again in the instant it
+        ///           starts, and it starts thick.
+        ///
+        /// The log stands apart from the figure, like everything set down
+        /// through a synced anchor.
         /// </summary>
-        /// <param name="hipsPath">Path of the hips bone from the avatar's root.</param>
-        public static void Vanish(string hipsPath = UsualHipsPath)
+        public static void Vanish()
         {
-            const float coverSeconds = 0.1f;
+            // How long the smoke by the log takes to cover whoever stood there.
+            const float coverSeconds = 0.12f;
 
             SyncedAnchor.Prepare();
             FeaturePrefab.Edit(VanishPrefab, root =>
@@ -159,73 +175,171 @@ namespace Wirenook.PartyTricks.Editor
                 var carry = FeaturePrefab.Child(root, "Carry");
                 var standIn = FeaturePrefab.Child(root, "Stand In");
                 var rig = SyncedAnchor.Configure(root, standIn, carry.transform, VanishParameter);
-                var log = RigidProp.Build(standIn, Models + "/log.fbx", Generated);
-                var logPath = FeaturePrefab.PathTo(root, FeaturePrefab.Find(log, "Log"));
+                var log = FeaturePrefab.Find(RigidProp.Build(standIn, Models + "/log.fbx", Generated), "Log");
+                var logPath = FeaturePrefab.PathTo(root, log);
+                SmokeInTheLog(log);
 
-                // The smoke is part of the avatar's mesh: it only ever shows
-                // where the wearer is.
                 var smoke = FeaturePrefab.Model(FeaturePrefab.Child(root, "Smoke"), Models + "/puff.fbx");
                 var smokePath = FeaturePrefab.PathTo(root, FeaturePrefab.Bone(smoke, "Puff"));
                 WirenookSounds.Source(root);
 
+                // What an earlier build hid the wearer with.
+                var stale = root.transform.Find("Hide Body");
+                if (stale != null) Object.DestroyImmediate(stale.gameObject);
+
                 var fx = ControllerBuilder.Rebuild(Generated + "/vanish-fx.controller");
                 rig.DropLayers(fx, "Vanish Log", VanishParameter, logPath);
 
-                // Up fast, hang, and thin away to nothing.
-                var billow = new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(coverSeconds, 1.15f),
-                    new Keyframe(0.38f, 1.4f), new Keyframe(0.65f, 0f));
-                for (var key = 0; key < billow.length; key++) billow.SmoothTangents(key, 0f);
-                AnimationClip Smoke(string name, AnimationCurve scale) =>
-                    fx.Clip("vanish smoke " + name, clip => PopToggle.Scale(clip, smokePath, scale));
+                AnimationCurve Eased(params (float time, float size)[] keys)
+                {
+                    var curve = new AnimationCurve(keys.Select(key => new Keyframe(key.time, key.size)).ToArray());
+                    for (var key = 0; key < curve.length; key++) curve.SmoothTangents(key, 0f);
+                    return curve;
+                }
+
                 var clear = AnimationCurve.Constant(0f, 1f / 60f, 0f);
+                // Up fast, hang, and thin away to nothing.
+                var billow = Eased((0f, 0.3f), (0.1f, 1.15f), (0.38f, 1.4f), (0.65f, 0f));
+                // The puff by the log is scaled by the log as well, which is popping
+                // in under it for the first quarter of a second. What the material is
+                // told is what that leaves to say, so that between them it billows as
+                // above; in the first frames, when the log is next to nothing, as near
+                // as a sane number comes.
+                var pop = PopToggle.Overshoot(0f, 1f, PopToggle.AppearSeconds);
+                float Said(float time) =>
+                    Mathf.Min(billow.Evaluate(time) / (time < PopToggle.AppearSeconds ? Mathf.Max(pop.Evaluate(time), 0.05f) : 1f), 3f);
+                var going = Eased(new[] { 0f, 0.04f, 0.07f, 0.1f, 0.14f, 0.17f, 0.22f, 0.28f, 0.38f, 0.5f, 0.65f }
+                    .Select(time => (time, Said(Mathf.Max(time, 0.04f)))).ToArray());
+                // And the one the wearer comes back in is there at once: there is no figure to cover until it is.
+                var coming = Eased((0f, 1f), (0.07f, 1.3f), (0.3f, 1.4f), (0.6f, 0f));
+                AnimationClip Smoke(string name, AnimationCurve byTheLog, AnimationCurve byTheWearer) =>
+                    fx.Clip("vanish smoke " + name, clip =>
+                    {
+                        OnePieceProp.Show(clip, logPath, SmokePart, byTheLog);
+                        PopToggle.Scale(clip, smokePath, byTheWearer);
+                    });
 
                 var layer = fx.Layer("Vanish Smoke");
-                var here = layer.State("Here", Smoke("here", clear));
-                var going = layer.State("Going", Smoke("going", billow));
-                var gone = layer.State("Gone", Smoke("gone", clear));
-                var coming = layer.State("Coming", Smoke("coming", billow));
-                WirenookSounds.PlayOnEnter(going, WirenookSounds.SourceName, "poof");
-                WirenookSounds.PlayOnEnter(coming, WirenookSounds.SourceName, "poof");
-                here.To(going).IfTrue(VanishParameter);
-                going.To(gone).AfterTime(1f);
-                gone.To(coming).IfFalse(VanishParameter);
-                coming.To(here).AfterTime(1f);
+                var here = layer.State("Here", Smoke("here", clear, clear));
+                var leaving = layer.State("Going", Smoke("going", going, clear));
+                var gone = layer.State("Gone", Smoke("gone", clear, clear));
+                var returning = layer.State("Coming", Smoke("coming", clear, coming));
+                WirenookSounds.PlayOnEnter(leaving, WirenookSounds.SourceName, "poof");
+                WirenookSounds.PlayOnEnter(returning, WirenookSounds.SourceName, "poof");
+                here.To(leaving).IfTrue(VanishParameter);
+                leaving.To(gone).AfterTime(1f);
+                gone.To(returning).IfFalse(VanishParameter);
+                returning.To(here).AfterTime(1f);
+
+                // Says that the wearer has vanished; what draws the figure does the rest.
+                fx.Float(WirenookSignals.Vanished);
+                AnimationClip Body(string name, bool vanished, float seconds = 1f / 60f) => fx.Clip("vanish body " + name,
+                    clip => clip.Parameter(WirenookSignals.Vanished, AnimationCurve.Constant(0f, seconds, vanished ? 1f : 0f)));
+                var body = fx.Layer(VanishBodyLayer);
+                var shown = body.State("Shown", Body("shown", false));
+                // Waits until the smoke is thick enough to hide the change.
+                var covering = body.State("Covering", Body("covering", false, coverSeconds));
+                var hidden = body.State("Hidden", Body("hidden", true));
+                shown.To(covering).IfTrue(VanishParameter);
+                covering.To(hidden).AfterTime(1f);
+                // And back at once: the smoke they come back in is drawn with them.
+                hidden.To(shown).IfFalse(VanishParameter);
                 fx.Save();
 
                 FeaturePrefab.Merge(root, fx.Controller);
 
-                // The one animation that reaches outside this prefab, into
-                // the avatar it is placed on. It is merged by its path from
-                // the avatar's root, on an object of its own.
-                var hide = ControllerBuilder.Rebuild(Generated + "/vanish-hide-fx.controller");
-                hide.Bool(VanishParameter);
-                AnimationClip Body(string name, float scale, float seconds = 1f / 60f) => hide.Clip("vanish body " + name,
-                    clip => PopToggle.Scale(clip, hipsPath, AnimationCurve.Constant(0f, seconds, scale)));
-                var body = hide.Layer("Vanish Body");
-                var shown = body.State("Shown", Body("shown", 1f));
-                // Each change waits until the smoke is thick enough to hide it.
-                var covering = body.State("Covering", Body("covering", 1f, coverSeconds));
-                var hidden = body.State("Hidden", Body("hidden", 0f));
-                var uncovering = body.State("Uncovering", Body("uncovering", 0f, coverSeconds));
-                shown.To(covering).IfTrue(VanishParameter);
-                covering.To(hidden).AfterTime(1f);
-                hidden.To(uncovering).IfFalse(VanishParameter);
-                uncovering.To(shown).AfterTime(1f);
-                hide.Save();
-
-                var hideHolder = FeaturePrefab.Child(root, "Hide Body");
-                var merge = FeaturePrefab.Ensure<ModularAvatarMergeAnimator>(hideHolder);
-                merge.animator = hide.Controller;
-                merge.layerType = VRCAvatarDescriptor.AnimLayerType.FX;
-                merge.pathMode = MergeAnimatorPathMode.Absolute;
-                merge.matchAvatarWriteDefaults = true;
-                merge.deleteAttachedAnimator = true;
-
-                FeaturePrefab.Parameters(root, rig.Parameters().Prepend(FeaturePrefab.SyncedBool(VanishParameter)).ToArray());
+                FeaturePrefab.Parameters(root, rig.Parameters()
+                    .Prepend(Unsynced(WirenookSignals.Vanished)).Prepend(FeaturePrefab.SyncedBool(VanishParameter)).ToArray());
                 FeaturePrefab.InstallMenu(root);
                 FeaturePrefab.MenuToggle(root, "Vanish", "vanish", VanishParameter);
                 FeaturePrefab.Describe(root, "vanishing-act", "Vanishing act", "vanish", "vanish", 45, joinAvatarMesh: true);
             });
+
+            // The controller an earlier build reached into the avatar with, for the hips.
+            AssetDatabase.DeleteAsset(Generated + "/vanish-hide-fx.controller");
+        }
+
+        /// <summary>The layer of the vanishing act that says the wearer has vanished; a build that has it has the act.</summary>
+        public const string VanishBodyLayer = "Vanish Body";
+
+        /// <summary>Which part of the log's mesh the smoke is (<see cref="OnePieceProp.Show"/>).</summary>
+        private const int SmokePart = 0;
+
+        /// <summary>
+        /// Folds the puff of smoke into the log's mesh as a part of it, which
+        /// the material grows from a point and shrinks back to
+        /// (<see cref="OnePieceProp"/> does the same for one model; these
+        /// are two). The log is a renderer of its own already, standing in
+        /// the world; smoke that is to stay where the wearer was, and be
+        /// drawn while they are not, has to be on it, and as another mesh it
+        /// would be another renderer and another material slot.
+        ///
+        /// Both are modelled standing on the same spot, so the puff rises
+        /// round the log from the ground it stands on. On Android and iOS,
+        /// where no shader knows the trick, the part stays folded away and
+        /// the log comes without smoke.
+        /// </summary>
+        private static void SmokeInTheLog(Transform log)
+        {
+            const string modelPath = Models + "/puff.fbx";
+            var filter = log.GetComponent<MeshFilter>();
+            var renderer = log.GetComponent<MeshRenderer>();
+            var alone = filter.sharedMesh;
+
+            var model = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (model == null) throw new System.IO.FileNotFoundException("Export the model from Blender first.", modelPath);
+            var skin = model.GetComponentInChildren<SkinnedMeshRenderer>(true);
+            var puff = skin.sharedMesh;
+            var bone = System.Array.FindIndex(skin.bones, candidate => candidate.name == "Puff");
+            if (bone < 0) throw new System.IO.InvalidDataException(modelPath + " has no bone named Puff.");
+            if (puff.boneWeights.Any(weight => weight.boneIndex0 != bone || weight.weight0 < 0.999f))
+                throw new System.IO.InvalidDataException(modelPath + ": every vertex has to be bound to the Puff bone alone.");
+            if (renderer.sharedMaterials.Length != 1 || skin.sharedMaterials.Length != 1 || renderer.sharedMaterials[0] != skin.sharedMaterials[0])
+                throw new System.IO.InvalidDataException("The log and the puff of smoke have to share one material to share one mesh.");
+
+            // Out of the puff's mesh into its model, and from there into the log's own space: the
+            // log's object stands under its container as its bone stands in its model.
+            var boneInModel = model.transform.worldToLocalMatrix * skin.bones[bone].localToWorldMatrix;
+            var modelInLog = Matrix4x4.TRS(log.localPosition, log.localRotation, log.localScale).inverse;
+            var place = modelInLog * boneInModel * puff.bindposes[bone];
+            var point = (modelInLog * boneInModel).MultiplyPoint3x4(Vector3.zero);
+
+            var vertices = alone.vertices.ToList();
+            var normals = alone.normals.ToList();
+            var uvs = alone.uv.ToList();
+            var places = Enumerable.Repeat(Vector2.zero, vertices.Count).ToList();
+            var which = Enumerable.Repeat(Vector2.zero, vertices.Count).ToList();
+            var bounds = alone.bounds;
+            var first = vertices.Count;
+            var puffVertices = puff.vertices;
+            var puffNormals = puff.normals;
+            var puffUvs = puff.uv;
+            for (var vertex = 0; vertex < puffVertices.Length; vertex++)
+            {
+                var offset = place.MultiplyPoint3x4(puffVertices[vertex]) - point;
+                // As large as it is ever drawn.
+                bounds.Encapsulate(point + offset * 1.5f);
+                vertices.Add(point);
+                normals.Add(place.MultiplyVector(puffNormals[vertex]).normalized);
+                uvs.Add(puffUvs[vertex]);
+                places.Add(new Vector2(offset.x, offset.y));
+                // Negative, both, as OnePieceProp stores them: no mesh that merely lacks these sets is ever handed that.
+                which.Add(new Vector2(-(SmokePart + 1), -(offset.z + 16f)));
+            }
+
+            var mesh = AssetFolders.LoadOrCreate(Generated + "/log with smoke.asset", () => new Mesh());
+            mesh.Clear();
+            mesh.name = "log with smoke";
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uvs);
+            mesh.SetUVs(ToonMaterial.ScreenUvChannel, places);
+            mesh.SetUVs(ToonMaterial.ScreenUvChannel + 1, which);
+            mesh.SetTriangles(alone.triangles.Concat(puff.triangles.Select(corner => corner + first)).ToArray(), 0);
+            // The folded smoke is not where it will be drawn; the bounds have to cover it unfolded.
+            mesh.bounds = bounds;
+            EditorUtility.SetDirty(mesh);
+            filter.sharedMesh = mesh;
         }
 
         /// <summary>

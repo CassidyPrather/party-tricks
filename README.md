@@ -19,7 +19,7 @@ and animator at build time. Each trick works on its own, and
 | Prefab | What it does | Synced bits | Rank cost |
 | --- | --- | --- | --- |
 | `Wirenook Bonk Hammer` | A toy mallet in the right hand. Landing its head on someone's head or body bursts into stars and goes bonk. | 2 | 1 contact, 1 audio source |
-| `Wirenook Vanishing Act` | You go up in a puff of smoke and a log is left standing where you were. You stay hidden, free to walk off, until you switch it off and come back in another puff. | 67 | 1 mesh, 1 material slot, 1 audio source, constraints and contacts (see `net.wirenook.world-sync`) |
+| `Wirenook Vanishing Act` | You go up in a puff of smoke and a log is left standing where you were. You stay hidden, free to walk off, until you switch it off and come back in another puff. Needs `Wirenook Unseen` (`net.wirenook.adventure-tools`) on the same avatar, which does the hiding. | 67 | 1 mesh, 1 material slot, 1 audio source, constraints and contacts (see `net.wirenook.world-sync`) |
 | `Wirenook Censor` | A mosaic over your head or your whole body, and only over you: always, only in mirrors, only in photos, in either, or only in a mirror that is in a photo. Needs the avatar's materials to mark the stencil; see below. | 8 | 1 mesh, 1 material slot, 1 constraint; one copy of the screen per camera while it shows |
 | `Wirenook Busy Sign` | A little window with three dots hovers by your head: you are looking at something nobody else can see. | 1 | none |
 | `Wirenook Away` | While you are away the avatar crashes: the body locks, the mesh glitches, an error window reading AFK stands beside it, a device-unplugged cue plays and a low buzz sets in. On VRChat's own AFK or an "AFK" menu switch. Not part of the Tricks set. | 1 | 1 audio source; about 170 triangles |
@@ -54,12 +54,34 @@ The log is dropped where you stand and its place is synced (it is a synced
 anchor from `net.wirenook.world-sync`), so someone who arrives halfway
 through the trick sees the log where you left it rather than at your feet.
 
-You are hidden by shrinking the hips bone to nothing, which takes the whole
-skinned body with it and anything worn or held. That is the one animation
-in this package that has to name part of the avatar itself: it expects the
-hips at `Armature/Hips`. For a rig that keeps them elsewhere, pass the path
-to `PartyTricksBuild.Vanish` and rebuild. Your nameplate stays; this is a
-trick, not a way to hide.
+The trick does not hide you itself. Once the smoke is thick enough to
+cover the change it says that you have vanished (an animator parameter,
+`WN/Vanished`, worked out on every client for itself), and the layer that
+draws your figure hides it: the invisible switch's, `Wirenook Unseen` of
+`net.wirenook.adventure-tools`, which the avatar has to carry. A build
+with the act and without that layer stops and says so. Nobody else is
+shown you then, whatever you wear or hold; the people backstage with you
+(tragedians, if you play with presence) still are, as with the switch.
+Nothing in the package names a part of the avatar any more. Your nameplate
+stays; this is a trick, not a way to hide.
+
+You see yourself as mist for as long as you are gone: pale drifting cloud
+with golden motes, which is how you know that the trick has worked. It is
+one of the looks the avatar's toon shader has for a spectre
+(`net.wirenook.assets`, `SpectralLook.Mist`), and the trick's own whatever
+look the avatar has chosen for its invisible switch. On Android and iOS a
+spectre is one material, the same for every look.
+
+There are two puffs of smoke. The one you go in is part of the log's mesh,
+so it stays where you stood when you walk off, and is drawn although you
+are not. The one you come back in is part of your own mesh, at your feet
+wherever you have got to; you are shown again in the instant it starts.
+The log, like everything set down through a synced anchor, stands apart
+from your figure: turning invisible does not take it away.
+
+It was a scale on the hips bone once. A humanoid avatar's animator does
+not apply scale curves to a humanoid bone, so the smoke and the log came
+and the wearer stood there.
 
 ### Censor
 
@@ -429,9 +451,10 @@ players can see. It is not here.
   shader draws from a set of cameras with VRChat's flags set by hand.
 - The bonk rests on contacts and their velocity threshold, which only run
   in the client. 0.6 m/s is a first guess.
-- Whether shrinking the hips to exactly zero upsets anything in the client
-  (inverse kinematics, PhysBones under the hips) is untried. If it does,
-  a very small scale instead of zero is the usual answer.
+- The vanishing act's timing against the network is untried: on someone
+  else's client the log is first held where your avatar was seen when the
+  switch arrived, and slides to its synced place a moment later. If you
+  were moving as you vanished, that is a visible slide.
 - The censor has not been seen in a headset, in a real mirror or through a
   real camera. That it now covers only the avatar was type-checked and
   reasoned through, not rendered: the editor preview has to be run again,
